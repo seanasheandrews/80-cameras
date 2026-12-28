@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I-80 Camera Streams</title>
+
+<link href="https://vjs.zencdn.net/8.23.4/video-js.css" rel="stylesheet">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #050505;
+  color: #ddd;
+  margin: 0;
+  padding: 20px;
+}
+
+.route-header {
+  max-width: 1400px;
+  margin: 0 auto 24px;
+}
+
+.interstate-shield {
+  width: 70px;
+  height: 70px;
+  object-fit: contain;
+}
+
+.directions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 25px;
+  max-width: 1400px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+.directions section {
+  min-width: 0;
+}
+
+h2 {
+  font-size: 17px;
+  font-weight: 600;
+  color: #ddd;
+  border-bottom: 1px solid #292929;
+  padding-bottom: 12px;
+  margin: 0 0 18px;
+}
+
+.sign {
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+.camera-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  min-height: 24px;
+}
+
+.location {
+  font-size: 13px;
+  font-weight: 600;
+  color: #aaa;
+  min-width: 0;
+}
+
+.camera-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.camera-title-link:hover {
+  color: #ddd;
+  text-decoration: underline;
+}
+
+.fullscreen-button {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 23px;
+  padding: 0;
+  border: 1px solid #454545;
+  border-radius: 3px;
+  background: rgba(23, 23, 23, 0.85);
+  color: #bbb;
+  font-family: Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fullscreen-button:hover {
+  background: #292929;
+  color: #fff;
+}
+
+.board-frame {
+  width: 100%;
+  background: #000;
+  border: 4px solid #292b29;
+  padding: 8px;
+  aspect-ratio: 16 / 9;
+}
+
+.camera-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+.camera-player.video-js {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  z-index: 2;
+  background: #000;
+}
+
+.camera-player .vjs-tech {
+  object-fit: fill;
+}
+
+.camera-player .vjs-control-bar,
+.camera-player .vjs-big-play-button,
+.camera-player .vjs-loading-spinner,
+.camera-player .vjs-error-display,
+.camera-player .vjs-text-track-display,
+.camera-player .vjs-modal-dialog {
+  display: none !important;
+}
+
+.camera-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: #292929;
+}
+
+.camera-loading-box {
+  padding: 7px 12px;
+  color: #d0d0d0;
+  background: rgba(65, 65, 65, 0.88);
+  border: 1px solid rgba(210, 210, 210, 0.35);
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media(max-width: 700px) {
+  body {
+    padding: 12px 14px;
+  }
+
+  .route-header {
+    margin-bottom: 18px;
+    padding: 0 8px;
+  }
+
+  .interstate-shield {
+    width: 46px;
+    height: 46px;
+  }
+
+  .directions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  h2 {
+    font-size: 14px;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    white-space: nowrap;
+  }
+
+  .location {
+    font-size: 11px;
+  }
+
+  .camera-heading {
+    gap: 4px;
+    margin-bottom: 6px;
+    min-height: 22px;
+  }
+
+  .fullscreen-button {
+    right: 4px;
+    bottom: 4px;
+    width: 20px;
+    height: 20px;
+    font-size: 13px;
+  }
+
+  .board-frame {
+    border-width: 3px;
+    padding: 4px;
+  }
+
+  .camera-loading-box {
+    padding: 7px 9px;
+    font-size: 10px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header class="route-header">
+  <img
+    class="interstate-shield"
+    src="i80-shield.webp"
+    alt="Interstate 80"
+  >
+</header>
+
+<div class="directions">
+
+  <section>
+    <h2>Westbound</h2>
+    <div id="westbound"></div>
+  </section>
+
+  <section>
+    <h2>Eastbound</h2>
+    <div id="eastbound"></div>
+  </section>
+
+</div>
+
+<script src="https://vjs.zencdn.net/8.23.4/video.min.js"></script>
+
+<script>
+
+// ==========================================
+// CAMERA DATA
+// ==========================================
+
+const CAMERAS = [
+
+  {
+    name: "Floriston",
+    page: "hwy80atfloriston",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Floriston_Way_NEV80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Scale Hill",
+    page: "hwy80attruckeescaleswb",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Truckee_Scales_JEO_NEV80_WB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Scale",
+    page: "hwy80attruckeescales",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Truckee_Scales_NEV80_WB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "267",
+    page: "hwy80at267",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_JCT267_NEV80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "89",
+    page: "hwy80athwy89",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_JCT89S_NEV80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Bug Check",
+    page: "hwy80atoldagsta",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_AG_Station_NEV80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "DLI",
+    page: "hwy80atdonnerlake",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Donner_Lake_Rd_JEO_NEV80_WB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Donner Summit West",
+    page: "hwy80atdonnersummit",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Donner_Summit_JWO_NEV80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Donner Summit East",
+    page: "hwy80atcastlepeak",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Castle_Peak_NEV80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Soda Springs",
+    page: "hwy80atsodaspringseb",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Soda_Springs_NEV80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Kingvale West",
+    page: "hwy80atkingvalewb",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Kingvale_PLA80_WB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Kingvale East 1",
+    page: "hwy80atkingvaleeb2",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Kingvale_PLA80_EB_2.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Kingvale East 2",
+    page: "hwy80atkingvaleeb1",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Kingvale_PLA80_EB_1.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Whitmore",
+    page: "hwy80atwhitmoregrade",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Whitmore_Grade_PLA80_WB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Colfax",
+    page: "hwy80atcolfax",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Colfax_PLA80_EB.stream/playlist.m3u8"
+  },
+
+  {
+    name: "Applegate",
+    page: "hwy80atapplegate",
+    stream: "https://wzmedia.dot.ca.gov/D3/80_Applegate_PLA80_EB.stream/playlist.m3u8"
+  }
+
+];
+
+
+// ==========================================
+// CREATE CAMERA
+// ==========================================
+
+let cameraCounter = 0;
+
+function createCamera(camera) {
+
+  cameraCounter++;
+
+  const id = "camera-player-" + cameraCounter;
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "sign";
+
+  const heading = document.createElement("div");
+  heading.className = "camera-heading";
+
+  const label = document.createElement("div");
+  label.className = "location";
+
+  const title = document.createElement("a");
+  title.className = "camera-title-link";
+  title.textContent = camera.name;
+  title.href =
+    "https://cwwp2.dot.ca.gov/vm/loc/d3/" +
+    camera.page + ".htm";
+  title.target = "_blank";
+  title.rel = "noopener noreferrer";
+
+  label.appendChild(title);
+
+
+  // FULLSCREEN BUTTON
+
+  const fullscreenButton = document.createElement("button");
+  fullscreenButton.className = "fullscreen-button";
+  fullscreenButton.type = "button";
+  fullscreenButton.textContent = "⛶";
+  fullscreenButton.title = "Fullscreen";
+  fullscreenButton.setAttribute(
+    "aria-label",
+    "Fullscreen " + camera.name + " camera"
+  );
+
+
+  const board = document.createElement("div");
+  board.className = "board-frame";
+
+  const frame = document.createElement("div");
+  frame.className = "camera-frame";
+
+
+  // VIDEO ELEMENT
+
+  const video = document.createElement("video");
+  video.id = id;
+  video.className = "video-js camera-player";
+  video.muted = true;
+  video.playsInline = true;
+  video.autoplay = false;
+  video.preload = "none";
+
+  frame.appendChild(video);
+
+
+  // LOADING LABEL
+
+  const loading = document.createElement("div");
+  loading.className = "camera-loading";
+
+  const loadingBox = document.createElement("div");
+  loadingBox.className = "camera-loading-box";
+  loadingBox.textContent = "Loading...";
+
+  loading.appendChild(loadingBox);
+  frame.appendChild(loading);
+
+  board.appendChild(frame);
+
+  heading.append(label);
+  frame.appendChild(fullscreenButton);
+  wrapper.append(heading, board);
+
+
+  // ========================================
+  // FULLSCREEN FUNCTIONALITY
+  // ========================================
+
+  fullscreenButton.addEventListener("click", async () => {
+
+    try {
+
+      if (document.fullscreenElement) {
+
+        await document.exitFullscreen();
+
+      } else {
+
+        await board.requestFullscreen();
+
+      }
+
+    } catch (error) {
+
+      console.error(
+        camera.name + ": fullscreen error",
+        error
+      );
+
+    }
+
+  });
+
+
+  // ========================================
+  // PLAYER STATE
+  // ========================================
+
+  let player = null;
+  let started = false;
+  let retryCount = 0;
+  let retryTimer = null;
+  let startupTimer = null;
+  let progressTimer = null;
+  let lastProgress = 0;
+  let lastProgressTime = 0;
+  let videoVisible = false;
+  let hasPlayedSuccessfully = false;
+  let permanentlyFailed = false;
+
+  const MAX_RETRIES = 5;
+  const STARTUP_TIMEOUT = 3000;
+
+
+  function showLoading() {
+
+    loadingBox.textContent = "Loading...";
+    loading.style.display = "flex";
+
+    if (player && !player.isDisposed()) {
+      player.el().style.opacity = "0";
+    }
+
+    video.style.opacity = "0";
+
+  }
+
+
+  // ========================================
+  // SHOW NO VIDEO AFTER TOO MANY FAILURES
+  // ========================================
+
+  function showNoVideo(reason) {
+
+    permanentlyFailed = true;
+
+    clearTimeout(retryTimer);
+    clearTimeout(startupTimer);
+    clearInterval(progressTimer);
+
+    retryTimer = null;
+    startupTimer = null;
+    progressTimer = null;
+
+    videoVisible = false;
+
+    console.warn(
+      camera.name + ": showing No Video after " +
+      MAX_RETRIES + " retries.",
+      reason
+    );
+
+    if (player && !player.isDisposed()) {
+      player.pause();
+      player.el().style.opacity = "0";
+    }
+
+    video.style.opacity = "0";
+
+    loadingBox.textContent = "No Video";
+    loading.style.display = "flex";
+
+  }
+
+
+  // ========================================
+  // SHOW VIDEO WHEN DATA IS AVAILABLE
+  // ========================================
+
+  function checkVideoData() {
+
+    if (
+      !player ||
+      player.isDisposed() ||
+      videoVisible ||
+      permanentlyFailed
+    ) {
+      return;
+    }
+
+    const element = player.el().querySelector("video");
+
+    if (
+      element &&
+      element.readyState >= 2 &&
+      element.videoWidth > 0 &&
+      element.videoHeight > 0
+    ) {
+
+      videoVisible = true;
+      hasPlayedSuccessfully = true;
+
+      clearTimeout(startupTimer);
+      startupTimer = null;
+
+      loading.style.display = "none";
+
+      player.el().style.opacity = "1";
+      element.style.opacity = "1";
+
+      retryCount = 0;
+
+      console.log(
+        camera.name + ": video data available",
+        element.videoWidth,
+        element.videoHeight
+      );
+
+      startProgressWatchdog();
+
+    }
+
+  }
+
+
+  // ========================================
+  // CLEAR TIMERS
+  // ========================================
+
+  function clearTimers() {
+
+    clearTimeout(retryTimer);
+    clearTimeout(startupTimer);
+    clearInterval(progressTimer);
+
+    retryTimer = null;
+    startupTimer = null;
+    progressTimer = null;
+
+  }
+
+
+  // ========================================
+  // AUTOMATIC RETRY
+  // ========================================
+
+  function scheduleRetry(reason) {
+
+    if (
+      retryTimer ||
+      !player ||
+      player.isDisposed() ||
+      permanentlyFailed
+    ) {
+      return;
+    }
+
+    console.warn(
+      camera.name + ": " + reason
+    );
+
+    clearTimeout(startupTimer);
+    clearInterval(progressTimer);
+
+    startupTimer = null;
+    progressTimer = null;
+
+    videoVisible = false;
+
+    if (!hasPlayedSuccessfully) {
+      showNoVideo(reason);
+      return;
+    }
+
+    if (retryCount >= MAX_RETRIES) {
+      showNoVideo(reason);
+      return;
+    }
+
+    showLoading();
+
+    const delay = Math.min(
+      2000 * Math.pow(2, retryCount),
+      30000
+    );
+
+    retryCount++;
+
+    console.warn(
+      camera.name + ": retry " +
+      retryCount + " of " + MAX_RETRIES +
+      " in " + delay + "ms"
+    );
+
+    retryTimer = setTimeout(() => {
+
+      retryTimer = null;
+
+      if (permanentlyFailed) return;
+
+      startAttempt();
+
+    }, delay);
+
+  }
+
+
+  // ========================================
+  // PLAYBACK WATCHDOG
+  // ========================================
+
+  function startProgressWatchdog() {
+
+    clearInterval(progressTimer);
+
+    lastProgress = player.currentTime();
+    lastProgressTime = Date.now();
+
+    progressTimer = setInterval(() => {
+
+      if (
+        !player ||
+        player.isDisposed() ||
+        player.paused() ||
+        permanentlyFailed
+      ) {
+        return;
+      }
+
+      const current = player.currentTime();
+
+      if (current > lastProgress + 0.05) {
+
+        lastProgress = current;
+        lastProgressTime = Date.now();
+
+      } else if (
+        Date.now() - lastProgressTime > 35000
+      ) {
+
+        scheduleRetry(
+          "Playback stopped advancing"
+        );
+
+      }
+
+    }, 5000);
+
+  }
+
+
+  // ========================================
+  // STARTUP TIMEOUT
+  // ========================================
+
+  function startStartupTimeout() {
+
+    clearTimeout(startupTimer);
+
+    startupTimer = setTimeout(() => {
+
+      if (!videoVisible && !permanentlyFailed) {
+
+        if (!hasPlayedSuccessfully) {
+
+          showNoVideo(
+            "No video data received within 3 seconds"
+          );
+
+        } else {
+
+          scheduleRetry(
+            "No video data received during recovery attempt"
+          );
+
+        }
+
+      }
+
+    }, STARTUP_TIMEOUT);
+
+  }
+
+
+  // ========================================
+  // START STREAM
+  // ========================================
+
+  function startAttempt() {
+
+    if (
+      !player ||
+      player.isDisposed() ||
+      permanentlyFailed
+    ) {
+      return;
+    }
+
+    clearTimers();
+
+    videoVisible = false;
+    showLoading();
+
+    startStartupTimeout();
+
+    player.src({
+      src: camera.stream,
+      type: "application/x-mpegURL"
+    });
+
+    player.load();
+
+    const promise = player.play();
+
+    if (
+      promise &&
+      typeof promise.catch === "function"
+    ) {
+
+      promise.catch(error => {
+
+        console.warn(
+          camera.name + " playback request:",
+          error
+        );
+
+        scheduleRetry(
+          error.message || "Playback request failed"
+        );
+
+      });
+
+    }
+
+  }
+
+
+  // ========================================
+  // INITIALIZE VIDEO.JS
+  // ========================================
+
+  function initializePlayer() {
+
+    if (player) return;
+
+    player = videojs(id, {
+
+      controls: false,
+      autoplay: false,
+      muted: true,
+      preload: "none",
+      liveui: false,
+      fluid: false,
+      fill: true,
+
+      controlBar: false,
+      bigPlayButton: false,
+
+      html5: {
+        vhs: {
+          overrideNative: true,
+          enableLowInitialPlaylist: true,
+          smoothQualityChange: false,
+          handlePartialData: true
+        },
+
+        nativeAudioTracks: false,
+        nativeVideoTracks: false
+      }
+
+    });
+
+    player.el().style.opacity = "0";
+
+    player.on("loadeddata", checkVideoData);
+    player.on("canplay", checkVideoData);
+    player.on("playing", checkVideoData);
+    player.on("timeupdate", checkVideoData);
+
+    player.on("waiting", () => {
+      console.log(camera.name + ": buffering");
+    });
+
+    player.on("stalled", () => {
+      console.warn(camera.name + ": stream stalled");
+    });
+
+    player.on("error", () => {
+
+      if (
+        !player ||
+        player.isDisposed() ||
+        permanentlyFailed
+      ) {
+        return;
+      }
+
+      const error = player.error();
+
+      console.error(
+        camera.name + " video error:",
+        error
+      );
+
+      scheduleRetry(
+        error?.message || "Video.js playback error"
+      );
+
+    });
+
+    startAttempt();
+
+  }
+
+
+  // ========================================
+  // LAZY LOADING
+  // ========================================
+
+  if ("IntersectionObserver" in window) {
+
+    const observer = new IntersectionObserver(
+      entries => {
+
+        entries.forEach(entry => {
+
+          if (entry.isIntersecting && !started) {
+
+            started = true;
+            observer.unobserve(wrapper);
+            initializePlayer();
+
+          }
+
+        });
+
+      },
+      {
+        rootMargin: "200px 0px",
+        threshold: 0.01
+      }
+    );
+
+    observer.observe(wrapper);
+
+  } else {
+
+    started = true;
+    initializePlayer();
+
+  }
+
+  return wrapper;
+
+}
+
+
+// ==========================================
+// RENDER CAMERAS
+// ==========================================
+
+function renderCameras() {
+
+  const westbound = document.getElementById("westbound");
+  const eastbound = document.getElementById("eastbound");
+
+  CAMERAS.forEach(camera => {
+    westbound.appendChild(createCamera(camera));
+  });
+
+  [...CAMERAS].reverse().forEach(camera => {
+    eastbound.appendChild(createCamera(camera));
+  });
+
+  console.log(
+    "Rendered " + (CAMERAS.length * 2) +
+    " camera displays."
+  );
+
+}
+
+
+// ==========================================
+// INITIALIZE
+// ==========================================
+
+renderCameras();
+
+</script>
+
+</body>
+</html>
